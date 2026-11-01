@@ -27,18 +27,31 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 240
     steps:
+      - uses: actions/checkout@v4
+
+      # A PAUSED file in the repo stops the watcher: the run ends here and
+      # doesn't queue the next one. Delete it and run the workflow to resume.
+      - name: Check for pause
+        id: pause
+        run: |
+          if [ -f PAUSED ]; then
+            echo "paused=true" >> "$GITHUB_OUTPUT"
+            echo "Watcher is paused. Delete the PAUSED file and run the workflow to resume."
+          fi
+
       - name: Queue the next run
+        if: steps.pause.outputs.paused != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run duo-stock.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME"
 
-      - uses: actions/checkout@v4
-
       - uses: actions/setup-node@v4
+        if: steps.pause.outputs.paused != 'true'
         with:
           node-version: 22
 
       - name: Watch Apple and Duo Stock
+        if: steps.pause.outputs.paused != 'true'
         env:
           TEST_ALERT: ${{ inputs.test_alert && '1' || '' }}
           ZIP: "94536"

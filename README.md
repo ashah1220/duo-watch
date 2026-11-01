@@ -20,7 +20,7 @@ The **Watch Duo Stock** workflow (in the Actions tab) runs the watcher around th
 
 GitHub issues (and their emails) and texts are only for stock alerts. Notices go to ntfy and Bark only: "Apple Store is down" / "back up", and a "Duo watcher needs a look" alert if Duo Stock stops answering, if its data is over an hour old between 8 AM and 8 PM Eastern, or if Apple's check fails 6 times in a row.
 
-To check that alerts reach your phone, open Actions → Watch Duo Stock → Run workflow and tick "Send a test alert". To stop it, open the workflow's "..." menu and choose Disable workflow.
+To check that alerts reach your phone, open Actions → Watch Duo Stock → Run workflow and tick "Send a test alert". To pause it, add a file named `PAUSED` to the repo: each run then ends right away without queuing the next. To resume, delete `PAUSED` and run the workflow once (Actions → Watch Duo Stock → Run workflow). You can also disable the workflow from its "..." menu.
 
 ## Running it on a Mac instead (optional)
 
