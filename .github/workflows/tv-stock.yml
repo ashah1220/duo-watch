@@ -1,0 +1,71 @@
+name: Watch Apple TV Stock
+
+# Same as Watch Duo Stock, for the 2026 Apple TV 4K: each run queues the next
+# one as soon as it starts, then watches Apple until 30 minutes past the next
+# 3-hour mark and exits, so watching never stops. The schedule restarts the
+# chain if it ever breaks. Pushing a change to this file also starts it.
+on:
+  schedule:
+    - cron: "37 */3 * * *"
+  push:
+    paths: [.github/workflows/tv-stock.yml]
+  workflow_dispatch:
+    inputs:
+      test_alert:
+        description: Send a test alert when it starts
+        type: boolean
+        default: false
+
+permissions:
+  issues: write
+  actions: write
+
+concurrency:
+  group: tv-stock
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+
+      # A PAUSED-TV file in the repo stops the watcher: the run ends here and
+      # doesn't queue the next one. Delete it and run the workflow to resume.
+      - name: Check for pause
+        id: pause
+        run: |
+          if [ -f PAUSED-TV ]; then
+            echo "paused=true" >> "$GITHUB_OUTPUT"
+            echo "Watcher is paused. Delete the PAUSED-TV file and run the workflow to resume."
+          fi
+
+      - name: Queue the next run
+        if: steps.pause.outputs.paused != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run tv-stock.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME"
+
+      - uses: actions/setup-node@v4
+        if: steps.pause.outputs.paused != 'true'
+        with:
+          node-version: 22
+
+      - name: Watch Apple
+        if: steps.pause.outputs.paused != 'true'
+        env:
+          TEST_ALERT: ${{ inputs.test_alert && '1' || '' }}
+          ZIP: "94536"
+          MAX_MILES: "100"
+          PRODUCT: tv
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          BARK_URL: ${{ secrets.BARK_URL }}
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          SMS_TO: ${{ secrets.SMS_TO }}
+          STATUS_TOPIC: ${{ secrets.NTFY_TOPIC && format('{0}-tv-status', secrets.NTFY_TOPIC) || '' }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          end=$(( ( $(date +%s) / 10800 + 1 ) * 10800 + 1800 ))
+          timeout $(( end - $(date +%s) )) node watch.js || [ $? -eq 124 ]

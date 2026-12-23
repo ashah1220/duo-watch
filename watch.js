@@ -1,4 +1,5 @@
-// Watches Apple Store pickup stock for iPhone Duo 256GB and 512GB (Star White or Night Sky) near a ZIP.
+// Watches Apple Store pickup stock near a ZIP for iPhone Duo 256GB and 512GB
+// (Star White or Night Sky), or with PRODUCT=tv for the 2026 Apple TV 4K.
 //
 // Two sources, checked side by side:
 // - Apple's own pickup endpoint (what "Check availability" on the buy page
@@ -8,14 +9,30 @@
 // Sends a push notification (ntfy) and a Mac notification when it's in stock.
 const { execFile } = require('child_process');
 
-// The iPhone Duo models to watch (US part numbers).
-const BUY_URL = 'https://www.apple.com/shop/buy-iphone/iphone-duo/7.6-inch-display';
-const PARTS = {
-  'MK1G4LL/A': { name: '512GB Star White', url: `${BUY_URL}-512gb-star-white-unlocked` },
-  'MK1H4LL/A': { name: '512GB Night Sky', url: `${BUY_URL}-512gb-night-sky-unlocked` },
-  'MK1E4LL/A': { name: '256GB Star White', url: `${BUY_URL}-256gb-star-white-unlocked` },
-  'MK1F4LL/A': { name: '256GB Night Sky', url: `${BUY_URL}-256gb-night-sky-unlocked` },
+// What to watch (US part numbers). PRODUCT picks one: duo (default) or tv.
+const DUO_URL = 'https://www.apple.com/shop/buy-iphone/iphone-duo/7.6-inch-display';
+const PRODUCTS = {
+  duo: {
+    label: 'iPhone Duo',
+    watcher: 'Duo watcher',
+    parts: {
+      'MK1G4LL/A': { name: '512GB Star White', url: `${DUO_URL}-512gb-star-white-unlocked` },
+      'MK1H4LL/A': { name: '512GB Night Sky', url: `${DUO_URL}-512gb-night-sky-unlocked` },
+      'MK1E4LL/A': { name: '256GB Star White', url: `${DUO_URL}-256gb-star-white-unlocked` },
+      'MK1F4LL/A': { name: '256GB Night Sky', url: `${DUO_URL}-256gb-night-sky-unlocked` },
+    },
+  },
+  tv: {
+    label: 'Apple TV',
+    watcher: 'Apple TV watcher',
+    parts: {
+      'MLFF4LL/A': { name: '4K 128GB', url: 'https://www.apple.com/shop/buy-tv/apple-tv-4k' },
+    },
+  },
 };
+const PRODUCT = process.env.PRODUCT || 'duo';
+if (!PRODUCTS[PRODUCT]) throw new Error(`Unknown PRODUCT "${PRODUCT}". Use ${Object.keys(PRODUCTS).join(' or ')}.`);
+const { label: LABEL, watcher: WATCHER, parts: PARTS } = PRODUCTS[PRODUCT];
 const ZIP = process.env.ZIP || '94536';
 const MAX_MILES = Number(process.env.MAX_MILES || 100);
 const NTFY_TOPIC = process.env.NTFY_TOPIC || '';
@@ -52,13 +69,13 @@ const OLD_HIT_MINUTES = 5; // stock seen longer ago than this is gone; don't ale
 // Distances are measured from here (the center of 94536), not from the ZIP
 // Apple was asked about.
 const HOME = [Number(process.env.HOME_LAT || 37.563), Number(process.env.HOME_LON || -122.0101)];
-const DUO_STOCK = process.env.DUO_STOCK !== '0'; // DUO_STOCK=0 turns Duo Stock off
+const DUO_STOCK = PRODUCT === 'duo' && process.env.DUO_STOCK !== '0'; // DUO_STOCK=0 turns Duo Stock off
 const DUO_STOCK_API = 'https://duo-checker.on-forge.com/api/v1/nearby';
 const SWEEP_MINUTES = 20; // Duo Stock sweeps every 20 minutes
 const POLL_SECONDS = 20; // poll this often while a sweep is due
 const POLL_LATE_MINUTES = 2; // keep polling this long past the expected time
 const STALE_MINUTES = 60; // alert if Duo Stock's data is older than this in the daytime
-const PRODUCT_URL = PARTS['MK1G4LL/A'].url;
+const PRODUCT_URL = Object.values(PARTS)[0].url;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const now = () => new Date().toLocaleTimeString();
@@ -90,7 +107,7 @@ async function alertFresh(hits, source) {
 // Turn in-stock finds ({ part, line }) into one alert naming the colors.
 async function notifyHits(hits, source) {
   const names = [...new Set(hits.map((h) => PARTS[h.part].name))];
-  await notify(`iPhone Duo ${names.join(' + ')} IN STOCK (${source})`, hits.map((h) => h.line).join('\n'), PARTS[hits[0].part].url);
+  await notify(`${LABEL} ${names.join(' + ')} IN STOCK (${source})`, hits.map((h) => h.line).join('\n'), PARTS[hits[0].part].url);
 }
 
 // Log one check's result, and copy it to STATUS_TOPIC so it can be read
@@ -131,7 +148,7 @@ async function barkNotify(title, text, url, critical) {
     const res = await fetch(BARK_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title, body: text, url, group: 'duo-watch', ...(critical ? { level: 'critical', volume: 10 } : { level: 'timeSensitive' }) }),
+      body: JSON.stringify({ title, body: text, url, group: `${PRODUCT}-watch`, ...(critical ? { level: 'critical', volume: 10 } : { level: 'timeSensitive' }) }),
     });
     if (!res.ok) console.log(`[${now()}] Bark failed: HTTP ${res.status}`);
   } catch (e) {
@@ -293,7 +310,7 @@ async function watchApple() {
       // we've already alerted instead of comparing with the last answer.
       await alertFresh(hits, 'Apple');
     } else if (!r?.down && !r?.blocked && ++failures === 6) {
-      await notify('Duo watcher needs a look', "Apple's pickup check has failed 6 times in a row. See the live feed for the errors.");
+      await notify(`${WATCHER} needs a look`, "Apple's pickup check has failed 6 times in a row. See the live feed for the errors.");
     }
 
     // Apple limits how often one internet connection can ask. When it says
@@ -352,13 +369,13 @@ async function watchDuoStock() {
       const d = await fetchDuoStock();
       if (d) failures = 0;
       else if (++failures === 10) {
-        await notify('Duo watcher needs a look', 'Duo Stock has failed 10 times in a row. See the Terminal window.');
+        await notify(`${WATCHER} needs a look`, 'Duo Stock has failed 10 times in a row. See the Terminal window.');
       }
       if (d) {
         const age = (Date.now() - Date.parse(d.run_finished_at)) / 60000;
         const stale = d.is_stale || (age > STALE_MINUTES && duoStockDaytime());
         if (stale && !staleAlerted) {
-          await notify('Duo watcher needs a look', `Duo Stock hasn't updated in ${Math.round(age)} minutes, so stock alerts may be late. Check duo-checker.on-forge.com.`);
+          await notify(`${WATCHER} needs a look`, `Duo Stock hasn't updated in ${Math.round(age)} minutes, so stock alerts may be late. Check duo-checker.on-forge.com.`);
         }
         if (stale !== staleAlerted) status(`Duo Stock data is ${stale ? 'stale' : 'fresh again'}.`);
         staleAlerted = stale;
@@ -400,12 +417,12 @@ async function watchDuoStock() {
 }
 
 async function main() {
-  console.log(`Watching ${Object.values(PARTS).map((p) => p.name).join(', ')} within ${MAX_MILES} mi of ${ZIP}.`);
+  console.log(`Watching ${LABEL} ${Object.values(PARTS).map((p) => p.name).join(', ')} within ${MAX_MILES} mi of ${ZIP}.`);
   if (DUO_STOCK) console.log(`Duo Stock every ${POLL_SECONDS}s around each ${SWEEP_MINUTES}-min sweep.`);
   if (APPLE) console.log(`Apple directly every ${APPLE_EVERY_MINUTES} min (${NIGHT_EVERY_MINUTES} overnight), rotating ZIPs ${APPLE_ZIPS.join(' → ')}; every ${FAST_EVERY_MINUTES} min within ${FAST_MILES} mi from ${FAST_START} to ${FAST_END} Pacific.`);
   console.log('Press Ctrl+C to stop.\n');
   if (process.env.TEST_ALERT === '1') {
-    await notify('Duo watcher test alert', `If you see this, alerts work. Watching ${Object.values(PARTS).map((p) => p.name).join(', ')} within ${MAX_MILES} mi of ${ZIP}.`);
+    await notify(`${WATCHER} test alert`, `If you see this, alerts work. Watching ${LABEL} ${Object.values(PARTS).map((p) => p.name).join(', ')} within ${MAX_MILES} mi of ${ZIP}.`);
   }
   await Promise.all([APPLE && watchApple(), DUO_STOCK && watchDuoStock()]);
 }

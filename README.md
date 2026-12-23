@@ -2,6 +2,8 @@
 
 Watches **Apple Store pickup stock** for the **iPhone Duo 256GB or 512GB** in **Star White** or **Night Sky** (MK1E4LL/A, MK1F4LL/A, MK1G4LL/A, MK1H4LL/A) within **100 miles of 94536**, and alerts your phone when any of them shows up. The alert names the model and opens its buy page.
 
+It also watches the **2026 Apple TV 4K** (128GB, $299, MLFF4LL/A): see [Apple TV](#apple-tv).
+
 It checks two sources at the same time:
 
 - **Apple directly:** every 2½ minutes (every 4 from 11 PM to 7 AM) it asks Apple's pickup endpoint (the one "Check availability" on the buy page uses). Apple answers with the 12 or so stores nearest the ZIP asked about, so the watcher rotates through 94536 → Vacaville (95688) → 94536 → Salinas (93901), which together cover every store within 100 miles. Your closest 12 stores get checked every 5 minutes and the rest every 10. From 9:15 to 10:45 AM Pacific, when most stock appears, it checks every 90 seconds instead, only for the stores within 50 miles (`FAST_WINDOW`, `FAST_MILES`, `FAST_EVERY_MINUTES`). When Apple's store is down (HTTP 503) it checks every minute, alerts when the store is back, and then checks every 90 seconds within 50 miles for an hour, since stock often comes back with the store. If Apple says to slow down (HTTP 541), it keeps checking at the regular pace and skips fast checks for 30 minutes.
@@ -21,6 +23,12 @@ The **Watch Duo Stock** workflow (in the Actions tab) runs the watcher around th
 GitHub issues (and their emails) and texts are only for stock alerts. Notices go to ntfy and Bark only: "Apple Store is down" / "back up", and a "Duo watcher needs a look" alert if Duo Stock stops answering, if its data is over an hour old between 8 AM and 8 PM Eastern, or if Apple's check fails 6 times in a row.
 
 To check that alerts reach your phone, open Actions → Watch Duo Stock → Run workflow and tick "Send a test alert". To pause it, add a file named `PAUSED` to the repo: each run then ends right away without queuing the next. To resume, delete `PAUSED` and run the workflow once (Actions → Watch Duo Stock → Run workflow). You can also disable the workflow from its "..." menu.
+
+## Apple TV
+
+The **Watch Apple TV Stock** workflow runs the same watcher with `PRODUCT=tv`: the same stores within 100 miles, the same pace and the same alerts (it uses the same secrets). It asks Apple only, since Duo Stock doesn't cover the Apple TV. The live feed goes to the ntfy topic `<NTFY_TOPIC>-tv-status`.
+
+It pauses separately from the Duo watcher: add a file named `PAUSED-TV` to stop it, and delete that file and run the workflow to resume. On a Mac, add `PRODUCT=tv` before `caffeinate` in the command below.
 
 ## Running it on a Mac instead (optional)
 
