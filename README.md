@@ -28,6 +28,8 @@ To check that alerts reach your phone, open Actions → Watch Duo Stock → Run 
 
 The **Watch Apple TV Stock** workflow runs the same watcher with `PRODUCT=tv`: the same stores within 100 miles, the same pace and the same alerts (it uses the same secrets). It asks Apple only, since Duo Stock doesn't cover the Apple TV. The live feed goes to the ntfy topic `<NTFY_TOPIC>-tv-status`.
 
+Through December 24, 2026 its fast checks (every 90 seconds, within 50 miles) run from 9 AM to 8 PM Pacific; after that they go back to 9:15 to 10:45 AM.
+
 It pauses separately from the Duo watcher: add a file named `PAUSED-TV` to stop it, and delete that file and run the workflow to resume. On a Mac, add `PRODUCT=tv` before `caffeinate` in the command below.
 
 ## Running it on a Mac instead (optional)

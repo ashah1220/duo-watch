@@ -67,5 +67,10 @@ jobs:
           STATUS_TOPIC: ${{ secrets.NTFY_TOPIC && format('{0}-tv-status', secrets.NTFY_TOPIC) || '' }}
           GITHUB_TOKEN: ${{ github.token }}
         run: |
+          # Christmas rush: fast checks all day through December 24, then back
+          # to the usual morning window.
+          if [ "$(TZ=America/Los_Angeles date +%Y%m%d)" -le 20261224 ]; then
+            export FAST_WINDOW=09:00-20:00
+          fi
           end=$(( ( $(date +%s) / 10800 + 1 ) * 10800 + 1800 ))
           timeout $(( end - $(date +%s) )) node watch.js || [ $? -eq 124 ]
